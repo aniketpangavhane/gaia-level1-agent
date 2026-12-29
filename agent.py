@@ -8,7 +8,7 @@ from typing import Optional
 
 import requests
 from dotenv import load_dotenv
-from smolagents import CodeAgent, DuckDuckGoSearchTool, OpenAIServerModel
+from smolagents import CodeAgent, OpenAIServerModel
 
 from tools import (
     DEFAULT_GEMINI_MODEL,
@@ -20,6 +20,7 @@ from tools import (
     set_gemini_config,
     transcribe_audio,
     visit_webpage,
+    web_search,
     wikipedia_search,
     youtube_transcript,
 )
@@ -170,7 +171,7 @@ class GAIAAgent:
         self,
         model_id: Optional[str] = None,
         api_key: Optional[str] = None,
-        max_steps: int = 12,
+        max_steps: int = 15,
         temperature: float = 0.0,
     ) -> None:
         self.api_key = (api_key or get_gemini_api_key()).strip()
@@ -195,9 +196,8 @@ class GAIAAgent:
             temperature=self.temperature,
         )
 
-        search_tool = DuckDuckGoSearchTool(max_results=8)
         self.tools = [
-            search_tool,
+            web_search,
             visit_webpage,
             wikipedia_search,
             arxiv_search,

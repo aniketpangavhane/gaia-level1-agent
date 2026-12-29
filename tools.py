@@ -26,7 +26,11 @@ DEFAULT_USER_AGENT = (
     "AppleWebKit/537.36 (KHTML, like Gecko) "
     "Chrome/131.0.0.0 Safari/537.36"
 )
-DEFAULT_GEMINI_MODEL = "gemini-3.8-flash"
+WIKIPEDIA_USER_AGENT = (
+    "GAIA-Level1-Agent/1.0 "
+    "(https://github.com/aniketpangavhane/gaia-level1-agent; requests)"
+)
+DEFAULT_GEMINI_MODEL = "gemini-3.5-flash-lite"
 GEMINI_GENERATE_URL = (
     "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
 )
@@ -82,6 +86,8 @@ def _http_get(
     headers: Optional[dict] = None,
 ) -> requests.Response:
     req_headers = {"User-Agent": DEFAULT_USER_AGENT}
+    if "wikipedia.org" in url:
+        req_headers["User-Agent"] = WIKIPEDIA_USER_AGENT
     if headers:
         req_headers.update(headers)
     response = requests.get(url, params=params, headers=req_headers, timeout=timeout)
@@ -221,6 +227,40 @@ def extract_youtube_video_id(url_or_id: str) -> str:
 
 
 @tool
+def web_search(query: str, max_results: int = 8) -> str:
+    """Search the web using DuckDuckGo and return titles, URLs, and snippets.
+
+    Args:
+        query: Search query string.
+        max_results: Maximum number of results to return (1-10).
+
+    Returns:
+        Formatted search results, or an informative message if none are found.
+    """
+    limit = max(1, min(int(max_results), 10))
+    try:
+        try:
+            from ddgs import DDGS
+        except ImportError:
+            from duckduckgo_search import DDGS
+
+        with DDGS() as ddgs:
+            results = list(ddgs.text(query, max_results=limit))
+        if not results:
+            return f"No web search results found for '{query}'. Try rephrasing or using wikipedia_search."
+
+        lines = []
+        for idx, item in enumerate(results, start=1):
+            title = item.get("title", "").strip()
+            href = item.get("href", "").strip()
+            body = item.get("body", "").strip()
+            lines.append(f"{idx}. {title}\n   URL: {href}\n   {body}")
+        return _truncate("\n\n".join(lines))
+    except Exception as exc:
+        return f"Web search error for '{query}': {exc}. Try rephrasing or using wikipedia_search."
+
+
+@tool
 def visit_webpage(url: str) -> str:
     """Fetch a webpage by URL and return its readable content as Markdown.
 
@@ -242,9 +282,9 @@ def visit_webpage(url: str) -> str:
             tag.decompose()
 
         main_content = (
-            soup.find("main")
+            soup.find(id="mw-content-text")
             or soup.find("article")
-            or soup.find(id="mw-content-text")
+            or soup.find("main")
             or soup.body
             or soup
         )
@@ -281,7 +321,7 @@ def wikipedia_search(query: str, max_results: int = 3) -> str:
                 "srlimit": limit,
                 "format": "json",
             },
-            headers={"Api-User-Agent": "HF-Agents-Course-GAIA-Agent/1.0"},
+            headers={"Api-User-Agent": WIKIPEDIA_USER_AGENT},
         )
         results = search_resp.json().get("query", {}).get("search", [])
         if not results:
@@ -301,7 +341,7 @@ def wikipedia_search(query: str, max_results: int = 3) -> str:
                 "titles": top_title,
                 "format": "json",
             },
-            headers={"Api-User-Agent": "HF-Agents-Course-GAIA-Agent/1.0"},
+            headers={"Api-User-Agent": WIKIPEDIA_USER_AGENT},
         )
         pages = extract_resp.json().get("query", {}).get("pages", {})
         page = next(iter(pages.values()), {})

@@ -159,18 +159,27 @@ def main() -> None:
             print(f"Q: {question}")
 
             file_path = None
+            dl_error = None
             if file_name:
-                file_path = download_task_file(
-                    args.api_url, task_id, file_name, tmp_dir
-                )
+                try:
+                    file_path = download_task_file(
+                        args.api_url, task_id, file_name, tmp_dir
+                    )
+                except Exception as dl_exc:
+                    dl_error = f"Attachment unavailable ({dl_exc})"
+                    print(f"WARNING: {dl_error}")
 
             start = time.time()
-            try:
-                answer = agent(question, file_path=file_path)
-                error = None
-            except Exception as exc:
+            if dl_error:
                 answer = ""
-                error = str(exc)
+                error = dl_error
+            else:
+                try:
+                    answer = agent(question, file_path=file_path)
+                    error = None
+                except Exception as exc:
+                    answer = ""
+                    error = str(exc)
             elapsed = time.time() - start
 
             if error:
@@ -188,6 +197,8 @@ def main() -> None:
                     "error": error,
                 }
             )
+            if args.save:
+                Path(args.save).write_text(json.dumps(results, indent=2), encoding="utf-8")
 
     if args.save:
         out_path = Path(args.save)
